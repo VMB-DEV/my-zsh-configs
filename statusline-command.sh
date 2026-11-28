@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
-# Claude Code status line — two lines, mirrors Starship prompt style
+# =============================================================================
+#  1. link ~/.claude (symlink) :
+#       ln -sf ~/my-zsh-configs/statusline-command.sh ~/.claude/statusline-command.sh
+#  2. in ~/.claude/settings.json :
+#       "statusLine": {
+#         "type": "command",
+#         "command": "bash ~/.claude/statusline-command.sh"
+#       }
+# =============================================================================
 
 input=$(cat)
 
@@ -7,7 +15,8 @@ input=$(cat)
 [ ! -f /tmp/.claude_sl_input.json ] && echo "$input" > /tmp/.claude_sl_input.json
 
 cwd=$(echo "$input" | jq -r '.cwd')
-model=$(echo "$input" | jq -r '.model.display_name')
+model_id=$(echo "$input" | jq -r '.model.id // empty')
+model_name=$(echo "$input" | jq -r '.model.display_name // empty')
 effort=$(echo "$input" | jq -r '.effort.level // empty')
 used_pct=$(echo "$input" | jq -r '.context_window.used_percentage // empty')
 
@@ -51,15 +60,50 @@ BOLD_YELLOW=$'\033[1;33m'
 GREEN=$'\033[32m'
 BLUE=$'\033[34m'
 MAGENTA=$'\033[35m'
-RED=$'\033[31m'
-PINK=$'\033[95m'
+GRAY=$'\033[90m'
+DARK_GRAY=$'\033[38;5;240m'
 ORANGE=$'\033[38;5;208m'
+MODEL_HL=$'\033[1;31m'    # bold red
+EFFORT_HL=$'\033[1;95m'   # bold pink
 
-# Build the status line: two lines, joined with " | "
+# Print items separated by " / ": the selected one highlighted, the rest dark gray
+# Usage: pick_list <selected> <highlight color> <item>...
+pick_list() {
+  local selected="$1" hl="$2" out="" item color
+  shift 2
+  for item in "$@"; do
+    color="$DARK_GRAY"
+    [ "${item,,}" = "$selected" ] && color="$hl"
+    out="${out:+${out}${DARK_GRAY} / ${RESET}}${color}${item}${RESET}"
+  done
+  printf "%s" "$out"
+}
+
+# 20-cell bar, one cell per 5%: light gray fill on a dark gray track
+BAR=$'\033[38;5;250;48;5;237m'
+progress_bar() {
+  local pct filled i bar
+  pct=$(printf "%.0f" "$1")
+  [ "$pct" -gt 100 ] && pct=100
+  [ "$pct" -lt 0 ] && pct=0
+  filled=$(( pct / 5 ))
+  bar="$BAR"
+  for ((i = 0; i < filled; i++)); do bar+="█"; done
+  for ((i = filled; i < 20; i++)); do bar+=" "; done
+  printf "%s%s" "$bar" "$RESET"
+}
+
+# "label:NN% ██████░░░░..." colored by threshold
+pct_part() {
+  local label="$1" pct="$2" suffix="$3"
+  printf "%s%s:%.0f%%%s%s %s" "$(pct_color "$pct")" "$label" "$pct" "$suffix" "$RESET" "$(progress_bar "$pct")"
+}
+
 line1=()
 line2=()
+line3=()
 
-# Line 1: user@host | dir | branch | model effort
+# Line 1: user@host | dir | branch
 line1+=("${BOLD_YELLOW}${USER:-$(id -un)}@$(hostname -s)${RESET}")
 line1+=("${BLUE}${display_dir}${RESET}")
 
@@ -73,11 +117,18 @@ if [ -n "$git_branch" ]; then
   line1+=("${git_color}${git_part}${RESET}")
 fi
 
-model_part="${RED}${model}${RESET}"
-[ -n "$effort" ] && model_part="${model_part} ${PINK}${effort}${RESET}"
-line1+=("$model_part")
+# Line 2: model family | effort level, selected ones highlighted
+family=""
+case "${model_id,,} ${model_name,,}" in
+  *fable*)  family="fable" ;;
+  *opus*)   family="opus" ;;
+  *sonnet*) family="sonnet" ;;
+  *haiku*)  family="haiku" ;;
+esac
+line2+=("$(pick_list "$family" "$MODEL_HL" Fable Opus Sonnet Haiku)")
+line2+=("$(pick_list "${effort,,}" "$EFFORT_HL" low medium high xhigh max)")
 
-# Line 2: mode | hour | ctx | quota 5h | quota 7d
+# Line 3: mode | hour | ctx | quota 5h | quota 7d
 # Vim mode (built-in indicator hidden via hideVimModeIndicator)
 vim_mode=$(echo "$input" | jq -r '.vim.mode // empty')
 if [ -n "$vim_mode" ]; then
@@ -86,16 +137,12 @@ if [ -n "$vim_mode" ]; then
     VISUAL*) vim_color="$MAGENTA" ;;
     *) vim_color="$BLUE" ;;
   esac
-  GRAY=$'\033[90m'
-  line2+=("${GRAY}----${RESET} ${vim_color}${vim_mode}${RESET} ${GRAY}----${RESET}")
+  line3+=("${GRAY}--${RESET} ${vim_color}${vim_mode}${RESET} ${GRAY}--${RESET}")
 fi
 
-line2+=("${DIM}$(date +%H:%M)${RESET}")
+line3+=("${DIM}$(date +%H:%M)${RESET}")
 
-if [ -n "$used_pct" ]; then
-  printf_pct=$(printf "%.0f" "$used_pct")
-  line2+=("$(pct_color "$used_pct")ctx:${printf_pct}%${RESET}")
-fi
+[ -n "$used_pct" ] && line3+=("$(pct_color "$used_pct")$(printf "ctx:%.0f%%" "$used_pct")${RESET}")
 
 five_hour_pct=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
 five_hour_reset=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')
@@ -103,16 +150,10 @@ seven_day_pct=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage //
 
 if [ -n "$five_hour_pct" ]; then
   reset_str=""
-  if [ -n "$five_hour_reset" ]; then
-    reset_str=" ($(date -d "@${five_hour_reset}" +%H:%M))"
-  fi
-  five_hour_pct_fmt=$(printf "%.0f" "$five_hour_pct")
-  line2+=("$(pct_color "$five_hour_pct")5h:${five_hour_pct_fmt}%${reset_str}${RESET}")
+  [ -n "$five_hour_reset" ] && reset_str=" ($(date -d "@${five_hour_reset}" +%H:%M))"
+  line3+=("$(pct_part 5h "$five_hour_pct" "$reset_str")")
 fi
-if [ -n "$seven_day_pct" ]; then
-  seven_day_pct_fmt=$(printf "%.0f" "$seven_day_pct")
-  line2+=("$(pct_color "$seven_day_pct")7d:${seven_day_pct_fmt}%${RESET}")
-fi
+[ -n "$seven_day_pct" ] && line3+=("$(pct_part 7d "$seven_day_pct")")
 
 sep="${DIM} | ${RESET}"
 join_parts() {
@@ -123,4 +164,4 @@ join_parts() {
   printf "%s" "$out"
 }
 
-printf "%s\n%s" "$(join_parts "${line1[@]}")" "$(join_parts "${line2[@]}")"
+printf "%s\n%s\n%s" "$(join_parts "${line1[@]}")" "$(join_parts "${line2[@]}")" "$(join_parts "${line3[@]}")"
