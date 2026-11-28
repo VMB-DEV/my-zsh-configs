@@ -161,6 +161,17 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 
+cbg() {
+  local prompt name out id
+  read -r "prompt?Prompt : "
+  read -r "name?Titre  : "
+  [[ -z $name ]] && { echo "Titre requis"; return 1; }
+  out=$(claude --bg -n "$name" ${prompt:+"$prompt"}) || { print -r -- "$out"; return 1; }
+  print -r -- "$out"
+  id=$(print -r -- "$out" | awk '/claude attach/ {print $3; exit}')
+  [[ -n $id ]] && claude attach "$id"
+}
+
 
 # # Display ASCII art matching terminal width on startup (new windows only)
 # if [[ -o interactive && -z "$ASCII_ART_SHOWN" && -z "$SSH_CONNECTION" ]]; then
