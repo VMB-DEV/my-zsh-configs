@@ -2,7 +2,8 @@
 # =============================================================================
 #  1. link ~/.claude (symlink) :
 #       ln -sf ~/my-zsh-configs/statusline-command.sh ~/.claude/statusline-command.sh
-#  2. in ~/.claude/settings.json :
+#  2. chmod +x ~/my-zsh-configs/statusline-command.sh
+#  3. in ~/.claude/settings.json :
 #       "statusLine": {
 #         "type": "command",
 #         "command": "bash ~/.claude/statusline-command.sh"
