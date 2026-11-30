@@ -19,6 +19,10 @@ Ce qui a fonctionné le 11/10/2026 (dossier `active` illisible).
    ```
 
 6. Éjecter `KINESIS KB` dans Nautilus, puis `progm` + `F1`.
+7. Couper les sons électroniques du clavier si besoin (chaque combinaison fait basculer le son,
+   la refaire le réactive) :
+   - clic à chaque frappe : `progm` + `F8`
+   - tonalité (Caps Lock, Scroll Lock, Num Lock, Keypad, Insert) : `progm` + `Shift` + `F8`
 
 ## Le script
 
