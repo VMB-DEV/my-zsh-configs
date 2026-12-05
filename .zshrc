@@ -150,6 +150,39 @@ function cpsc() {
   wl-copy "${screenshots[n]}" && echo "Copied: ${screenshots[n]:t}"
 }
 
+# Convert a markdown file to PDF with md-to-pdf, using the system Chrome
+# mdtopdf <file.md> [output.pdf]  (default: next to the .md, same name with .pdf)
+function mdtopdf() {
+  local md=$1 pdf=$2 cfg ret
+  local -a opts=(--launch-options '{"executablePath":"/usr/bin/google-chrome","args":["--no-sandbox"]}')
+
+  if [[ $# -lt 1 || $# -gt 2 || ! -f $md ]]; then
+    echo "Usage: mdtopdf <file.md> [output.pdf]"
+    return 1
+  fi
+
+  # Relative images are served from cwd: use the .md folder when the file lives outside cwd
+  [[ ${md:A} == ${PWD:A}/* ]] || opts+=(--basedir "${md:A:h}")
+
+  if [[ -n $pdf ]]; then
+    [[ $pdf == *.pdf ]] || pdf+=.pdf
+    pdf=${pdf:A}
+    # md-to-pdf has no output flag: pass the destination through a temporary config file
+    cfg=$(mktemp --suffix=.json) || return 1
+    node -e 'console.log(JSON.stringify({dest: process.argv[1]}))' "$pdf" > $cfg
+    opts+=(--config-file $cfg)
+  else
+    pdf=${md:r}.pdf
+  fi
+
+  # </dev/null: md-to-pdf converts stdin instead of the file whenever stdin isn't a terminal
+  PUPPETEER_SKIP_DOWNLOAD=1 npx --yes md-to-pdf $md $opts </dev/null
+  ret=$?
+  [[ -n $cfg ]] && rm -f $cfg
+  (( ret == 0 )) && echo "PDF: $pdf"
+  return $ret
+}
+
 # Check if zig exist
 if [ ! -d "$HOME/zig" ]; then
   alias zig="$HOME/zig/zig"
