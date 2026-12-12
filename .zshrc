@@ -133,7 +133,7 @@ alias switch-zsh='mv ~/.zshrc2 ~/.zshrc-tmp; mv ~/.zshrc ~/.zshrc2; mv ~/.zshrc-
 alias hdr='mpv --vo=gpu-next --target-colorspace-hint --gpu-api=vulkan'
 
 # Quick mic test: rec (Ctrl+C to stop, overwrites the previous take), then play
-alias rec='pw-record --target alsa_input.usb-Shure_Inc_Shure_MV7-00.mono-fallback --channels 1 ~/tmp/rec.wav'
+alias rec='pw-record --target alsa_input.usb-Shure_Inc_Shure_MV7-00.mono-fallback --channels 1 /tmp/rec.wav'
 alias play='pw-play /tmp/rec.wav'
 
 # Copy the path of the Nth most recent screenshot (default: the latest) to the clipboard
